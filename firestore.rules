@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── admin rate limit / audit (Functions 전용, 클라이언트 접근 불가) ─
+    match /admin_rate_limits/{docId} {
+      allow read, write: if false;
+    }
+    match /admin_audit_logs/{docId} {
+      allow read, write: if false;
+    }
+
+    // ── ops 실행 기록 (Functions 전용, 클라이언트 접근 불가) ───
+    match /ops_runs/{runId} {
+      allow read, write: if false;
+    }
+
+    // ── 알림 쿨다운 (Functions 전용, 클라이언트 접근 불가) ───
+    match /admin_alert_cooldowns/{docId} {
+      allow read, write: if false;
+    }
+
+    // ── 관리자 컬렉션 ────────────────────────────────────────
+    // 클라이언트 접근 불가. Functions(Admin SDK)만 읽기 가능.
+    match /admins/{uid} {
+      allow read, write: if false;
+    }
+
+    // ── 공고 컬렉션 ──────────────────────────────────────────
+    // 로그인한 사용자만 읽기 가능. 쓰기는 Firebase Functions(Admin SDK)만 허용.
+    match /notices/{noticeId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // ── 사용자 문서 ──────────────────────────────────────────
+    // 본인 문서만 읽기/쓰기. 다른 사용자나 비로그인은 접근 불가.
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      // feed 서브컬렉션: 본인은 읽기만 가능 (쓰기는 Functions 전용)
+      match /feed/{feedId} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow write: if false;
+      }
+
+      // bookmarks 서브컬렉션: 본인만 읽기/쓰기
+      match /bookmarks/{noticeId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+
+      // hidden 서브컬렉션: 본인만 읽기/쓰기
+      match /hidden/{noticeId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    // 위 규칙에 해당하지 않는 모든 경로는 기본 거부
+  }
+}

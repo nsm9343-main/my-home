@@ -1,0 +1,24 @@
+---
+description: 청약 레이더 프로젝트 기준 문서
+alwaysApply: true
+---
+
+# 청약 레이더 — Cursor 작업 기준
+
+작업 시 항상 아래 문서를 기준으로 한다.
+
+1. **docs/CURSOR_PROJECT_BRIEF.md** — 프로젝트 헌법 (절대 원칙, 도메인 정책, 작업 방식)
+2. **docs/DATA_CONTRACTS.md** — Notice, UserProfile 등 타입·필드·fallback
+3. **docs/DOMAIN_RULES.md** — 수도권·무순위·예산·데이터 없음 정책
+
+## 작업 전 확인
+
+- 실제 타입/필드명 확인 (없는 필드 상상 금지)
+- regionUtils: `src/lib/regionUtils.ts`, `functions/utils/regionUtils.ts`
+- 매칭 로직: 백엔드 matchAndNotify와 동일한 기준 유지
+
+## 작업 후 보고
+
+- 수정한 파일, 변경 이유, 사용한 필드명
+- fallback 처리 방식, 남은 리스크
+- 로컬 확인 방법, 백엔드 정합성 검증 필요 포인트
