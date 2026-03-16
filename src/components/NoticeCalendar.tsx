@@ -398,10 +398,10 @@ function NoticeCard({
       )}
 
       {/* 분양가 + 버튼 행 */}
-      <div className="mt-2 flex items-center justify-between gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <p className="text-sm text-zinc-700">
           분양가:{" "}
-          <span className="whitespace-nowrap font-medium text-zinc-900">
+          <span className="font-medium text-zinc-900">
             {notice.houseTypes && notice.houseTypes.length > 1
               ? (() => {
                   const minPrice = notice.houseTypes.reduce((min, t) => t.price < min ? t.price : min, Infinity);
@@ -413,7 +413,7 @@ function NoticeCard({
               : formatPrice(notice.price)}
           </span>
         </p>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setShowDetail((p) => !p)}
