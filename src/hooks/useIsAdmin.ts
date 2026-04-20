@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 
 import { functions as functionsInstance, isFirebaseConfigured } from "@/lib/firebase";
+import { APP } from "@/config/constants";
 
 interface IsAdminResponse {
   isAdmin: boolean;
 }
 
 const CACHE_KEY_PREFIX = "isAdmin:";
-const CACHE_TTL_MS = 5 * 60 * 1000;
+const CACHE_TTL_MS = APP.adminCacheTtlMs;
 
 interface CacheEntry {
   isAdmin: boolean;

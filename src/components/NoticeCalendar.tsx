@@ -31,7 +31,7 @@ interface HouseTypeInfo {
 
 interface CalendarNotice {
   noticeId: string;
-  title: string;
+  housingName: string;
   region: string;
   address: string;
   price: number | null;
@@ -315,7 +315,7 @@ function NoticeCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <p className="text-sm font-medium leading-snug text-zinc-900">{notice.title}</p>
+            <p className="text-sm font-medium leading-snug text-zinc-900">{notice.housingName}</p>
             <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${singleBadge.className}`}>
               {singleBadge.label}
             </span>
@@ -503,7 +503,7 @@ function NoticeCard({
               lat={notice.coordinates.lat}
               lng={notice.coordinates.lng}
               address={notice.address}
-              title={notice.title}
+              title={notice.housingName}
               height="220px"
             />
           ) : notice.address ? (
@@ -599,13 +599,13 @@ export default function NoticeCalendar({ targetRegions, uid, profile }: NoticeCa
         const rows = snapshot.docs
           .map((doc) => {
             const data = doc.data();
-            const title = String(data.housingName ?? data.title ?? "").trim();
+            const housingName = String(data.housingName ?? data.title ?? "").trim();
             const rawUrl = data.detailUrl ?? data.pcUrl ?? null;
             const noticeId = String(data.noticeId ?? doc.id);
             const isMusunwi = Boolean(data.isMusunwi ?? data.isMunsoonwi);
             return {
               noticeId,
-              title,
+              housingName,
               region: String(data.region ?? "").trim(),
               address: String(data.address ?? "").trim(),
               price: typeof data.price === "number" && data.price > 0 ? data.price : null,
@@ -635,7 +635,7 @@ export default function NoticeCalendar({ targetRegions, uid, profile }: NoticeCa
               applyCount: typeof data.applyCount === "number" && data.applyCount >= 0 ? data.applyCount : null,
             } satisfies CalendarNotice;
           })
-          .filter((notice) => notice.applyStartDate && notice.title);
+          .filter((notice) => notice.applyStartDate && notice.housingName);
 
         setNotices(rows);
       } catch (error) {
@@ -928,7 +928,24 @@ export default function NoticeCalendar({ targetRegions, uid, profile }: NoticeCa
           </div>
         </div>
 
-        {isLoading ? <p className="mt-3 text-sm text-zinc-600">공고를 불러오는 중...</p> : null}
+        {isLoading ? (
+          <div className="mt-3 space-y-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="rounded-xl border border-zinc-100 bg-white p-4 space-y-2">
+                <div className="h-4 w-2/3 animate-pulse rounded bg-zinc-100" />
+                <div className="flex gap-2">
+                  <div className="h-3 w-10 animate-pulse rounded bg-zinc-100" />
+                  <div className="h-3 w-16 animate-pulse rounded bg-zinc-100" />
+                  <div className="h-3 w-12 animate-pulse rounded bg-zinc-100" />
+                </div>
+                <div className="flex gap-1.5">
+                  <div className="h-4 w-12 animate-pulse rounded-full bg-zinc-100" />
+                  <div className="h-4 w-16 animate-pulse rounded-full bg-zinc-100" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
         {errorMessage ? <p className="mt-3 text-sm text-red-600">{errorMessage}</p> : null}
         {!isLoading && !errorMessage && !selectedNotices.length ? (
           <p className="mt-3 text-sm text-zinc-500">선택한 날짜에 접수 중인 공고가 없습니다.</p>
@@ -964,14 +981,14 @@ export default function NoticeCalendar({ targetRegions, uid, profile }: NoticeCa
                     isStartingToday={isSelectedPast ? false : (notice.applyStartDate ? dateKey(notice.applyStartDate) === selectedKey : false)}
                     isEndingToday={isSelectedPast ? false : (notice.applyEndDate ? dateKey(notice.applyEndDate) === selectedKey : false)}
                     isBookmarked={isBookmarked(notice.noticeId)}
-                    onToggleBookmark={uid ? () => void toggleBookmark({ noticeId: notice.noticeId, title: notice.title, region: notice.region, price: notice.price }) : undefined}
+                    onToggleBookmark={uid ? () => void toggleBookmark({ noticeId: notice.noticeId, title: notice.housingName, region: notice.region, price: notice.price }) : undefined}
                     onHide={uid ? () => void hideNotice(notice.noticeId) : undefined}
                     onAddToCompare={
                       canAddToCompare
                         ? () =>
                             addToCompare({
                               noticeId: notice.noticeId,
-                              title: notice.title,
+                              title: notice.housingName,
                               region: notice.region,
                               address: notice.address,
                               price: notice.price,
@@ -1067,7 +1084,7 @@ function TimelineView({ notices, viewDate, formatPrice, formatDateShort, TYPE_CO
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-zinc-900">{notice.title}</p>
+                  <p className="truncate text-sm font-medium text-zinc-900">{notice.housingName}</p>
                   <p className="mt-0.5 text-xs text-zinc-500">
                     {notice.region} · {formatPrice(notice.price)}
                   </p>

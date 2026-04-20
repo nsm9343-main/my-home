@@ -103,22 +103,33 @@ async function runEnrichLocation() {
     });
 }
 async function main() {
-    console.log("[checkEnrich] notices 컬렉션 — 지오코딩 대기 건수 확인 중...\n");
+    console.log("[checkEnrich] notices 컬렉션 — 처리 대기 건수 확인 중...\n");
+    // 1) 아직 지오코딩 자체가 안 된 공고
     const geocodingPendingSnap = await db
         .collection("notices")
         .where("isGeocoded", "==", false)
         .count()
         .get();
     const geocodingPending = geocodingPendingSnap.data().count;
+    // 2) 좌표는 있지만 Gemini 분석이 없는 공고 (이전 실행에서 Gemini만 실패한 케이스)
+    const analysisMissingSnap = await db
+        .collection("notices")
+        .where("isGeocoded", "==", true)
+        .where("locationAnalysis", "==", null)
+        .count()
+        .get();
+    const analysisMissing = analysisMissingSnap.data().count;
     const totalSnap = await db.collection("notices").count().get();
     const total = totalSnap.data().count;
-    console.log(`  지오코딩·입지분석 대기: ${geocodingPending}건`);
-    console.log(`  전체 공고: ${total}건\n`);
-    if (geocodingPending === 0) {
-        console.log("[checkEnrich] 처리할 공고가 없습니다. (모두 완료되었거나 데이터 없음)");
+    console.log(`  지오코딩 미완료:         ${geocodingPending}건`);
+    console.log(`  입지분석 미완료(좌표 있음): ${analysisMissing}건`);
+    console.log(`  전체 공고:               ${total}건\n`);
+    const pending = geocodingPending + analysisMissing;
+    if (pending === 0) {
+        console.log("[checkEnrich] 처리할 공고가 없습니다. (모두 완료)");
         return;
     }
-    console.log(`[checkEnrich] ${geocodingPending}건 처리 — enrichLocation 실행...\n`);
+    console.log(`[checkEnrich] 총 ${pending}건 처리 대상 — enrichLocation 실행...\n`);
     await runEnrichLocation();
     console.log("\n[checkEnrich] 1회 배치 완료. 대기 건이 남아 있으면 다시 실행하세요.");
 }

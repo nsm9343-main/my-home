@@ -7,26 +7,10 @@ import { useCompare } from "@/contexts/CompareContext";
 import { db, isFirebaseConfigured } from "@/lib/firebase";
 import { useBookmarks } from "@/hooks/useBookmarks";
 import { formatPrice } from "@/lib/formatPrice";
-import type { LocationAnalysis } from "@/types";
+import type { CompareNotice } from "@/types";
 
 interface BookmarkedNoticesProps {
   uid: string;
-}
-
-interface NoticeDetail {
-  noticeId: string;
-  title: string;
-  region: string;
-  address?: string;
-  price: number | null;
-  supplyArea: number | null;
-  isMusunwi: boolean;
-  applyStartDate: Date | null;
-  applyEndDate: Date | null;
-  detailUrl: string | null;
-  competitionRate: number | null;
-  applyCount: number | null;
-  locationAnalysis: LocationAnalysis | null;
 }
 
 function formatDateRange(start: Date | null, end: Date | null): string {
@@ -57,7 +41,7 @@ function toDate(value: unknown): Date | null {
 export default function BookmarkedNotices({ uid }: BookmarkedNoticesProps) {
   const { bookmarks, isBookmarked, toggleBookmark, isLoading: bmLoading } = useBookmarks(uid);
   const { add: addToCompare, has: isInCompare, canAdd: canAddToCompare } = useCompare();
-  const [details, setDetails] = useState<Map<string, NoticeDetail>>(new Map());
+  const [details, setDetails] = useState<Map<string, CompareNotice>>(new Map());
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
 
   useEffect(() => {
@@ -85,12 +69,12 @@ export default function BookmarkedNotices({ uid }: BookmarkedNoticesProps) {
             competitionRate: typeof d.competitionRate === "number" && d.competitionRate >= 0 ? d.competitionRate : null,
             applyCount: typeof d.applyCount === "number" && d.applyCount >= 0 ? d.applyCount : null,
             locationAnalysis: d.locationAnalysis ?? null,
-          } satisfies NoticeDetail;
+          } satisfies CompareNotice;
         })
       )
     )
       .then((results) => {
-        const map = new Map<string, NoticeDetail>();
+        const map = new Map<string, CompareNotice>();
         results.forEach((r) => { if (r) map.set(r.noticeId, r); });
         setDetails(map);
       })

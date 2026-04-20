@@ -11,6 +11,7 @@
  */
 
 import { regionMatches } from "@/lib/regionUtils";
+import { FILTERS } from "@/config/constants";
 import type { NoticeForMatch, UserProfile } from "@/types";
 
 export type MatchLevel = "매우 적합" | "조건 부합" | "보더라인";
@@ -68,13 +69,12 @@ export function getMatchExplanation(
   const areaMatch = !hasAreaFilter || areaMatches(minArea, maxArea, notice.supplyArea);
 
   // 3. nearMiss: 예산 10% 이내 초과 (프론트 전용, 백엔드 미적용. 매칭 아님)
-  const BUDGET_TOLERANCE_RATIO = 0.1;
   const budgetNearMiss =
     hasBudgetFilter &&
     priceVal != null &&
     !budgetMatch &&
     maxBudget > 0 &&
-    (priceVal - maxBudget) / maxBudget <= BUDGET_TOLERANCE_RATIO;
+    (priceVal - maxBudget) / maxBudget <= FILTERS.budget.toleranceRatio;
 
   // 4. match 여부 (백엔드 기준. nearMiss는 절대 match로 취급하지 않음)
   const match = regionMatch && budgetMatch && areaMatch;

@@ -5,7 +5,7 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDocs,
+  onSnapshot,
   serverTimestamp,
   setDoc,
 } from "firebase/firestore";
@@ -25,11 +25,12 @@ export function useHidden(uid: string | null): UseHiddenReturn {
   useEffect(() => {
     if (!uid || !isFirebaseConfigured || !db) return;
 
-    getDocs(collection(db, "users", uid, "hidden"))
-      .then((snap) => {
-        setHiddenIds(new Set(snap.docs.map((d) => d.id)));
-      })
-      .catch(console.error);
+    const unsub = onSnapshot(
+      collection(db, "users", uid, "hidden"),
+      (snap) => setHiddenIds(new Set(snap.docs.map((d) => d.id))),
+      console.error,
+    );
+    return unsub;
   }, [uid]);
 
   const isHidden = useCallback((noticeId: string) => hiddenIds.has(noticeId), [hiddenIds]);

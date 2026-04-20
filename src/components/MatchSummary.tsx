@@ -10,26 +10,11 @@ import { formatPrice } from "@/lib/formatPrice";
 import { scoreProbability } from "@/lib/scoreProbability";
 import { db, isFirebaseConfigured } from "@/lib/firebase";
 import { regionMatches } from "@/lib/regionUtils";
-import type { UserProfile } from "@/types";
+import type { CompareNotice, UserProfile } from "@/types";
 
 interface MatchSummaryProps {
   profile: Partial<UserProfile> | null;
-}
-
-interface MatchedNotice {
-  noticeId: string;
-  title: string;
-  region: string;
-  address?: string;
-  price: number | null;
-  supplyArea: number | null;
-  isMusunwi: boolean;
-  applyStartDate: Date | null;
-  applyEndDate: Date | null;
-  detailUrl: string | null;
-  competitionRate: number | null;
-  applyCount: number | null;
-  locationAnalysis?: { scores: { education: number; transit: number; environment: number; lifestyle: number } } | null;
+  onCountChange?: (count: number) => void;
 }
 
 function toDate(value: unknown): Date | null {
@@ -74,21 +59,11 @@ function deriveDifficultyFromCompetition(rate: number | null): { label: string; 
   return { label: "경쟁 치열", class: "bg-rose-100 text-rose-700" };
 }
 
-export default function MatchSummary({ profile }: MatchSummaryProps) {
-  const [matches, setMatches] = useState<MatchedNotice[]>([]);
+export default function MatchSummary({ profile, onCountChange }: MatchSummaryProps) {
+  const [matches, setMatches] = useState<CompareNotice[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [detailOpenIds, setDetailOpenIds] = useState<Set<string>>(new Set());
   const { add: addToCompare, has: isInCompare, canAdd: canAddToCompare } = useCompare();
-
-  const toggleDetail = (noticeId: string) => {
-    setDetailOpenIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(noticeId)) next.delete(noticeId);
-      else next.add(noticeId);
-      return next;
-    });
-  };
 
   const hasProfile =
     profile &&
@@ -114,7 +89,7 @@ export default function MatchSummary({ profile }: MatchSummaryProps) {
         const todayEnd = new Date();
         todayEnd.setHours(23, 59, 59, 999);
 
-        const filtered: MatchedNotice[] = [];
+        const filtered: CompareNotice[] = [];
 
         for (const doc of snap.docs) {
           const d = doc.data();
@@ -170,6 +145,7 @@ export default function MatchSummary({ profile }: MatchSummaryProps) {
         });
 
         setMatches(filtered);
+        onCountChange?.(filtered.length);
       })
       .catch((err) => console.error("MatchSummary fetch error:", err))
       .finally(() => setIsLoading(false));
@@ -198,7 +174,10 @@ export default function MatchSummary({ profile }: MatchSummaryProps) {
         <div>
           <p className="text-sm font-semibold text-zinc-700">📋 지금 접수 중 · 내 조건 매칭</p>
           {isLoading ? (
-            <p className="mt-1 text-xs text-zinc-400">불러오는 중...</p>
+            <div className="mt-1.5 flex items-center gap-2">
+              <div className="h-5 w-8 animate-pulse rounded bg-zinc-100" />
+              <div className="h-4 w-16 animate-pulse rounded-full bg-zinc-100" />
+            </div>
           ) : (
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
               {matches.length === 0 ? (
@@ -225,6 +204,30 @@ export default function MatchSummary({ profile }: MatchSummaryProps) {
           </div>
         )}
       </div>
+
+      {isLoading && (
+        <div className="border-t border-zinc-100">
+          <ul className="divide-y divide-zinc-50">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="flex items-start gap-3 px-5 py-3.5">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="h-4 w-3/4 animate-pulse rounded bg-zinc-100" />
+                  <div className="flex gap-2">
+                    <div className="h-3 w-12 animate-pulse rounded bg-zinc-100" />
+                    <div className="h-3 w-16 animate-pulse rounded bg-zinc-100" />
+                    <div className="h-3 w-10 animate-pulse rounded bg-zinc-100" />
+                  </div>
+                  <div className="flex gap-1.5">
+                    <div className="h-4 w-14 animate-pulse rounded-full bg-zinc-100" />
+                    <div className="h-4 w-14 animate-pulse rounded-full bg-zinc-100" />
+                  </div>
+                </div>
+                <div className="h-4 w-8 animate-pulse rounded-full bg-zinc-100" />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {!isLoading && matches.length > 0 && (
         <div className="border-t border-zinc-100">
@@ -309,16 +312,8 @@ export default function MatchSummary({ profile }: MatchSummaryProps) {
                         </span>
                       ) : null;
                     })()}
-                    {/* 상세 토글 */}
-                    <button
-                      type="button"
-                      onClick={() => toggleDetail(notice.noticeId)}
-                      className="mt-1.5 rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[10px] font-medium text-zinc-600 transition hover:bg-zinc-100"
-                    >
-                      {detailOpenIds.has(notice.noticeId) ? "접기 ↑" : "상세 ↓"}
-                    </button>
-                    {detailOpenIds.has(notice.noticeId) && profile && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-zinc-100 bg-zinc-50 p-2">
+                    {profile && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         <MatchExplanationBadges
                           notice={{
                             price: notice.price,
@@ -341,8 +336,14 @@ export default function MatchSummary({ profile }: MatchSummaryProps) {
                     )}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1.5">
-                    {daysLeft !== null && daysLeft <= 3 && (
-                      <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${daysLeft === 0 ? "bg-red-100 text-red-600" : "bg-orange-100 text-orange-500"}`}>
+                    {daysLeft !== null && (
+                      <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                        daysLeft === 0
+                          ? "bg-red-100 text-red-600"
+                          : daysLeft <= 3
+                          ? "bg-orange-100 text-orange-500"
+                          : "bg-zinc-100 text-zinc-500"
+                      }`}>
                         {daysLeft === 0 ? "오늘마감" : `D-${daysLeft}`}
                       </span>
                     )}

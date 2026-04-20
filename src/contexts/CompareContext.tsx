@@ -10,8 +10,9 @@ import {
 } from "react";
 
 import type { CompareNotice } from "@/types";
+import { APP } from "@/config/constants";
 
-const MAX_COMPARE = 3;
+const MAX_COMPARE = APP.compareMaxItems;
 
 interface CompareContextValue {
   items: CompareNotice[];

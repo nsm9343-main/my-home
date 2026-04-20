@@ -6,6 +6,7 @@ import { User, onAuthStateChanged } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 
 import BookmarkedNotices from "@/components/BookmarkedNotices";
+import DashboardSummaryBar from "@/components/DashboardSummaryBar";
 import { CompareBar } from "@/components/CompareBar";
 import { CompareModal } from "@/components/CompareModal";
 import Header from "@/components/Header";
@@ -26,6 +27,7 @@ export default function DashboardPage() {
   const [hasExistingProfile, setHasExistingProfile] = useState(false);
   const [isLoading, setIsLoading] = useState(Boolean(auth));
   const [compareModalOpen, setCompareModalOpen] = useState(false);
+  const [matchCount, setMatchCount] = useState<number | null>(null);
 
   useEffect(() => {
     if (!auth) {
@@ -159,7 +161,9 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <MatchSummary profile={profile} />
+        <DashboardSummaryBar matchCount={matchCount} />
+
+        <MatchSummary profile={profile} onCountChange={setMatchCount} />
 
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
           <div className="space-y-6">

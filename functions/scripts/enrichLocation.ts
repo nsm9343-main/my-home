@@ -26,8 +26,21 @@ import type { LocationAnalysis } from "../types";
 
 // ─── 상수 ────────────────────────────────────────────────────────────────────
 
-const BATCH_SIZE = 10;      // 1회 실행 시 최대 처리 공고 수
-const SLEEP_MS = 1500;      // 공고 간 대기 시간 (API Rate Limit 방지)
+const BATCH_SIZE = 30;      // 1회 실행 시 최대 처리 공고 수
+const SLEEP_MS = 1200;      // 공고 간 대기 시간 (API Rate Limit 방지)
+const METRO_ONLY = true;    // true: 수도권(서울·경기·인천)만 처리, false: 전국
+
+// 우선 처리 region 필드 값 목록 (Firestore in 쿼리용)
+// 경기는 보류 — 주소 형식이 복잡해 geocoding 실패율 높음
+const METRO_REGIONS = [
+  "서울", "서울특별시",
+  "인천", "인천광역시",
+] as const;
+
+function isMetroArea(region: string, _address: string): boolean {
+  const r = region.replace(/\s/g, "");
+  return r.includes("서울") || r.includes("인천");
+}
 const KAKAO_BASE = "https://dapi.kakao.com/v2/local";
 
 // ─── 환경 변수 로드 (.env.enrich) ────────────────────────────────────────────
@@ -63,6 +76,49 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// ─── 주소 전처리 ──────────────────────────────────────────────────────────────
+// MOLIT 공공데이터 주소는 "A1블록", "일원", "외 N필지" 등이 붙어 카카오 파싱 실패
+// → 핵심 지번/도로명만 추출
+
+function cleanAddress(raw: string): string {
+  const addr = raw.trim();
+
+  // 괄호 안에 지번이 있으면 → 행정구역(시·구·군까지) + 지번 조합으로 재구성
+  // 예: "경기도 이천시 중리지구 B3블록(중리동 518번지)" → "경기도 이천시 중리동 518"
+  const parenMatch = addr.match(/\(([^)]+)\)/);
+  if (parenMatch) {
+    const inner = parenMatch[1].trim();
+    // 괄호 안이 "OO동/읍/면 NNNN번지" 형식이면 사용
+    const jibunMatch = inner.match(/([가-힣]+(?:동|읍|면|리)\s+[\d-]+)번지?/);
+    if (jibunMatch) {
+      // 원 주소에서 시/구/군까지만 추출 + 지번 결합
+      const areaMatch = addr.match(/^([가-힣\s]+(특별시|광역시|도)\s+[가-힣\s]+(시|군|구))/);
+      const area = areaMatch ? areaMatch[0].trim() : addr.split("(")[0].split(/\s+/).slice(0, 3).join(" ");
+      return `${area} ${jibunMatch[1]}`;
+    }
+    // 괄호 내용이 전체 주소 반복(긴 경우)이면 괄호 제거
+    if (inner.length > 10 && inner.includes("시") || inner.includes("구") || inner.includes("BL")) {
+      return cleanAddress(addr.replace(/\([^)]*\)/, "").trim());
+    }
+  }
+
+  let result = addr;
+  // 쉼표 다중 주소 → 첫 번째만
+  result = result.split(/[,，]/)[0].trim();
+  // "일원" 이후 제거
+  result = result.replace(/\s+일원.*$/, "").trim();
+  // 블록명 제거: "A1블록", "B3블록", "A50BL", "RC4-1,2BL" 등
+  result = result.replace(/\s+[A-Za-z0-9]*\d+[A-Za-z]*블록.*$/i, "").trim();
+  result = result.replace(/\s+[A-Za-z]+[\d]+[-\d,]*BL.*$/i, "").trim();
+  // "공공주택지구 내", "XX지구" 등 사업지구명 제거
+  result = result.replace(/\s+\S*(?:공공주택지구|주택지구|지구|단지|아파트).*$/i, "").trim();
+  // "외 N필지" 제거
+  result = result.replace(/\s+외\s+\d+필지.*$/, "").trim();
+  // 연속 공백 정리
+  result = result.replace(/\s+/g, " ").trim();
+  return result;
+}
+
 // ─── Kakao Geocoding (주소 → 좌표) ──────────────────────────────────────────
 
 interface KakaoCoord {
@@ -70,7 +126,7 @@ interface KakaoCoord {
   lng: number;
 }
 
-async function geocodeAddress(address: string, kakaoKey: string): Promise<KakaoCoord | null> {
+async function geocodeAddressRaw(address: string, kakaoKey: string): Promise<KakaoCoord | null> {
   try {
     const res = await axios.get(`${KAKAO_BASE}/search/address.json`, {
       headers: { Authorization: `KakaoAK ${kakaoKey}` },
@@ -80,10 +136,25 @@ async function geocodeAddress(address: string, kakaoKey: string): Promise<KakaoC
     const doc = res.data?.documents?.[0];
     if (!doc) return null;
     return { lat: Number(doc.y), lng: Number(doc.x) };
-  } catch (err) {
-    console.warn(`  [geocoding] 실패 (${address}):`, (err as Error).message);
+  } catch {
     return null;
   }
+}
+
+async function geocodeAddress(address: string, kakaoKey: string): Promise<KakaoCoord | null> {
+  // 1차: 원본 주소
+  const result = await geocodeAddressRaw(address, kakaoKey);
+  if (result) return result;
+
+  // 2차: 주소 전처리 후 재시도
+  const cleaned = cleanAddress(address);
+  if (cleaned === address) return null; // 변경 없으면 재시도 의미 없음
+  console.log(`  [geocoding] 전처리 재시도: "${cleaned}"`);
+  const result2 = await geocodeAddressRaw(cleaned, kakaoKey);
+  if (result2) return result2;
+
+  console.warn(`  [geocoding] 실패 (원본+전처리 모두 실패): "${address}"`);
+  return null;
 }
 
 // ─── Kakao Local API — POI 수집 ──────────────────────────────────────────────
@@ -290,27 +361,57 @@ async function main(): Promise<void> {
 
   console.log(`[enrichLocation] 시작 — 모델: ${geminiModel}, 배치: ${BATCH_SIZE}개`);
 
-  // isGeocoded === false인 공고 조회 (미처리 문서)
-  // ※ where("locationAnalysis", "==", null)은 필드 자체가 없는 문서를 매칭하지 않음
-  // ※ 기존 공고는 locationAnalysis 필드가 없으므로 isGeocoded로 필터링
-  const snapshot = await db
-    .collection("notices")
-    .where("isGeocoded", "==", false)
-    .limit(BATCH_SIZE)
-    .get();
+  // 처리 우선순위:
+  //   1순위: isGeocoded === false (지오코딩 + 분석 모두 미처리)
+  //   2순위: isGeocoded === true && locationAnalysis === null (이전 실행에서 Gemini만 실패)
+  // METRO_ONLY=true 시 수도권 region으로 1차 필터링 (Firestore in 쿼리)
+  const FETCH_LIMIT = METRO_ONLY ? BATCH_SIZE * 4 : BATCH_SIZE; // 넉넉히 가져와서 인메모리 필터
 
-  if (snapshot.empty) {
+  let geocodingPendingQuery = db
+    .collection("notices")
+    .where("isGeocoded", "==", false);
+  if (METRO_ONLY) {
+    geocodingPendingQuery = geocodingPendingQuery.where("region", "in", [...METRO_REGIONS]) as typeof geocodingPendingQuery;
+  }
+  const geocodingPending = await geocodingPendingQuery.limit(FETCH_LIMIT).get();
+
+  let analysisPendingQuery = db
+    .collection("notices")
+    .where("isGeocoded", "==", true)
+    .where("locationAnalysis", "==", null);
+  if (METRO_ONLY) {
+    analysisPendingQuery = analysisPendingQuery.where("region", "in", [...METRO_REGIONS]) as typeof analysisPendingQuery;
+  }
+  const analysisPending = await analysisPendingQuery.limit(FETCH_LIMIT).get();
+
+  // 인메모리 2차 필터 (수도권 세부 판별: 경기 외곽 제외 등) + BATCH_SIZE 제한
+  const allFetched = [
+    ...geocodingPending.docs,
+    ...analysisPending.docs,
+  ];
+  // 중복 제거 (같은 docId가 두 쿼리에서 나올 수 없지만 방어적으로)
+  const seenIds = new Set<string>();
+  const allDocs = allFetched.filter((d) => {
+    if (seenIds.has(d.id)) return false;
+    seenIds.add(d.id);
+    if (!METRO_ONLY) return true;
+    const r = String(d.data().region ?? "");
+    const a = String(d.data().address ?? "");
+    return isMetroArea(r, a);
+  }).slice(0, BATCH_SIZE);
+
+  if (allDocs.length === 0) {
     console.log("[enrichLocation] 처리할 공고가 없습니다. (모두 완료되었거나 데이터 없음)");
     return;
   }
 
-  console.log(`[enrichLocation] 처리 대상: ${snapshot.docs.length}개\n`);
+  console.log(`[enrichLocation] 처리 대상: ${allDocs.length}개${METRO_ONLY ? " (수도권 우선)" : ""}\n`);
 
   let success = 0;
   let skipped = 0;
   let failed = 0;
 
-  for (const docSnap of snapshot.docs) {
+  for (const docSnap of allDocs) {
     const data = docSnap.data();
     const noticeId = data.noticeId ?? docSnap.id;
     const housingName = String(data.housingName ?? data.title ?? "").trim();
@@ -319,16 +420,32 @@ async function main(): Promise<void> {
 
     console.log(`\n[${noticeId}] ${housingName}`);
 
-    // address 없으면 skip
+    // address 없으면 isGeocoded: true로 마킹 후 skip (반복 조회 방지)
     if (!address) {
-      console.log("  → 주소 없음 — skip");
+      console.log("  → 주소 없음 — isGeocoded: true 마킹 후 skip");
+      try {
+        await docSnap.ref.update({
+          isGeocoded: true,
+          coordinates: null,
+          locationAnalysis: null,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        console.error("  → Firestore 마킹 실패:", (e as Error).message);
+      }
       skipped++;
       continue;
     }
 
-    // Step 2-1: Kakao Geocoding
-    console.log(`  [1/4] 지오코딩: "${address}"`);
-    const coords = await geocodeAddress(address, kakaoKey);
+    // Step 2-1: Kakao Geocoding (이미 좌표가 있으면 재사용)
+    let coords: KakaoCoord | null = null;
+    if (data.isGeocoded === true && data.coordinates?.lat && data.coordinates?.lng) {
+      coords = { lat: data.coordinates.lat, lng: data.coordinates.lng };
+      console.log(`  [1/4] 좌표 재사용: lat=${coords.lat}, lng=${coords.lng}`);
+    } else {
+      console.log(`  [1/4] 지오코딩: "${address}"`);
+      coords = await geocodeAddress(address, kakaoKey);
+    }
     if (!coords) {
       console.warn("  → 좌표 변환 실패 — isGeocoded: true 마킹 후 skip");
       try {
@@ -366,26 +483,30 @@ async function main(): Promise<void> {
       poi,
     );
     if (!analysis) {
-      console.warn("  → Gemini 분석 실패 — skip");
-      failed++;
-      await sleep(SLEEP_MS);
-      continue;
+      console.warn("  → Gemini 분석 실패 — 좌표만 저장 후 계속");
+    } else {
+      console.log(
+        `  → hookTitle: "${analysis.hookTitle}" | 점수: 교육${analysis.scores.education} 교통${analysis.scores.transit} 환경${analysis.scores.environment} 인프라${analysis.scores.lifestyle}`,
+      );
     }
-    console.log(
-      `  → hookTitle: "${analysis.hookTitle}" | 점수: 교육${analysis.scores.education} 교통${analysis.scores.transit} 환경${analysis.scores.environment} 인프라${analysis.scores.lifestyle}`,
-    );
 
-    // Step 2-4: Firestore 업데이트
+    // Step 2-4: Firestore 업데이트 (좌표는 Gemini 실패해도 항상 저장)
     console.log("  [4/4] Firestore 업데이트...");
     try {
       await docSnap.ref.update({
         coordinates: coords,
         isGeocoded: true,
-        locationAnalysis: analysis,
+        // analysis가 null이면 locationAnalysis: null로 저장 (추후 재분석 가능)
+        locationAnalysis: analysis ?? null,
         updatedAt: FieldValue.serverTimestamp(),
       });
-      console.log("  → 저장 완료 ✅");
-      success++;
+      if (analysis) {
+        console.log("  → 저장 완료 ✅");
+        success++;
+      } else {
+        console.log("  → 좌표만 저장 완료 (입지분석 없음) ⚠️");
+        failed++;
+      }
     } catch (err) {
       console.error("  → Firestore 저장 실패:", (err as Error).message);
       failed++;

@@ -5,7 +5,7 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDocs,
+  onSnapshot,
   serverTimestamp,
   setDoc,
 } from "firebase/firestore";
@@ -37,8 +37,9 @@ export function useBookmarks(uid: string | null): UseBookmarksReturn {
     if (!uid || !isFirebaseConfigured || !db) return;
     setIsLoading(true);
 
-    getDocs(collection(db, "users", uid, "bookmarks"))
-      .then((snap) => {
+    const unsub = onSnapshot(
+      collection(db, "users", uid, "bookmarks"),
+      (snap) => {
         const ids = new Set<string>();
         const metas: BookmarkMeta[] = [];
         snap.docs.forEach((d) => {
@@ -54,9 +55,14 @@ export function useBookmarks(uid: string | null): UseBookmarksReturn {
         });
         setBookmarkedIds(ids);
         setBookmarks(metas.sort((a, b) => (b.bookmarkedAt?.getTime() ?? 0) - (a.bookmarkedAt?.getTime() ?? 0)));
-      })
-      .catch(console.error)
-      .finally(() => setIsLoading(false));
+        setIsLoading(false);
+      },
+      (err) => {
+        console.error(err);
+        setIsLoading(false);
+      },
+    );
+    return unsub;
   }, [uid]);
 
   const isBookmarked = useCallback((noticeId: string) => bookmarkedIds.has(noticeId), [bookmarkedIds]);

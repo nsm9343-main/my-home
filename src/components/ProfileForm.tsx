@@ -14,13 +14,14 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/components/ui/use-toast";
 import { db, isFirebaseConfigured } from "@/lib/firebase";
+import { APP, FILTERS } from "@/config/constants";
 import type { RegionOption, UserProfile } from "@/types";
 
 const REGION_OPTIONS: RegionOption[] = ["수도권", "서울", "경기", "인천", "제주", "부산", "대구"];
-const TELEGRAM_BOT_ID = "cheongyak_rader_bot";
-const SAVE_TIMEOUT_MS = 8000;
-const AREA_MIN = 35;
-const AREA_MAX = 140;
+const TELEGRAM_BOT_ID = APP.telegramBotId;
+const SAVE_TIMEOUT_MS = APP.saveTimeoutMs;
+const AREA_MIN = FILTERS.area.min;
+const AREA_MAX = FILTERS.area.max;
 
 interface ScoreOption {
   value: string;
