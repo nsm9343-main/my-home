@@ -2,7 +2,7 @@ export const APP_META = {
   serviceNameKo: "청약 레이더",
   serviceNameEn: "CHEONGYAK RADAR",
   // UI에서 사용하는 제품 버전 표기
-  version: "v0.9.1",
+  version: "v0.9.5",
   // 서비스 단계: "beta" | "live" 등
   stage: "beta" as const,
   shortTagline:
