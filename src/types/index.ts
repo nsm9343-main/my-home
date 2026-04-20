@@ -141,6 +141,9 @@ export interface CompareNotice {
   address?: string;
   price: number | null;
   supplyArea: number | null;
+  nearbyMedianPrice?: number | null;
+  safetyMarginPct?: number | null;
+  priceComparables?: number | null;
   isMusunwi: boolean;
   applyStartDate: Date | null;
   applyEndDate: Date | null;

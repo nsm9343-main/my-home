@@ -5,6 +5,7 @@ import { Timestamp, collection, getDocs, query, where } from "firebase/firestore
 
 import { MatchExplanationBadges } from "@/components/MatchExplanationBadges";
 import { ProbabilityBadge } from "@/components/ProbabilityBadge";
+import { SafetyMarginBadge } from "@/components/SafetyMarginBadge";
 import { useCompare } from "@/contexts/CompareContext";
 import { formatPrice } from "@/lib/formatPrice";
 import { scoreProbability } from "@/lib/scoreProbability";
@@ -128,6 +129,12 @@ export default function MatchSummary({ profile, onCountChange }: MatchSummaryPro
             address: typeof d.address === "string" ? d.address : undefined,
             price: priceVal,
             supplyArea: d.supplyArea ?? null,
+            nearbyMedianPrice:
+              typeof d.nearbyMedianPrice === "number" && d.nearbyMedianPrice > 0 ? d.nearbyMedianPrice : null,
+            safetyMarginPct:
+              typeof d.safetyMarginPct === "number" && Number.isFinite(d.safetyMarginPct) ? d.safetyMarginPct : null,
+            priceComparables:
+              typeof d.priceComparables === "number" && d.priceComparables >= 0 ? d.priceComparables : null,
             isMusunwi: Boolean(d.isMusunwi ?? d.isMunsoonwi),
             applyStartDate: start,
             applyEndDate: end,
@@ -259,6 +266,9 @@ export default function MatchSummary({ profile, onCountChange }: MatchSummaryPro
                               address: notice.address,
                               price: notice.price,
                               supplyArea: notice.supplyArea,
+                              nearbyMedianPrice: notice.nearbyMedianPrice,
+                              safetyMarginPct: notice.safetyMarginPct,
+                              priceComparables: notice.priceComparables,
                               isMusunwi: notice.isMusunwi,
                               applyStartDate: notice.applyStartDate,
                               applyEndDate: notice.applyEndDate,
@@ -312,28 +322,37 @@ export default function MatchSummary({ profile, onCountChange }: MatchSummaryPro
                         </span>
                       ) : null;
                     })()}
-                    {profile && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <MatchExplanationBadges
-                          notice={{
-                            price: notice.price,
-                            supplyArea: notice.supplyArea,
-                            region: notice.region,
-                            address: notice.address,
-                            isMusunwi: notice.isMusunwi,
-                          }}
-                          profile={profile}
-                          isInMatchList
-                        />
-                        <ProbabilityBadge
-                          probability={
-                            typeof profile.subscriptionPoints === "number"
-                              ? scoreProbability(profile.subscriptionPoints)
-                              : null
-                          }
-                        />
-                      </div>
-                    )}
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <SafetyMarginBadge
+                        price={notice.price}
+                        nearbyMedianPrice={notice.nearbyMedianPrice}
+                        safetyMarginPct={notice.safetyMarginPct}
+                        priceComparables={notice.priceComparables}
+                        isMusunwi={notice.isMusunwi}
+                      />
+                      {profile && (
+                        <>
+                          <MatchExplanationBadges
+                            notice={{
+                              price: notice.price,
+                              supplyArea: notice.supplyArea,
+                              region: notice.region,
+                              address: notice.address,
+                              isMusunwi: notice.isMusunwi,
+                            }}
+                            profile={profile}
+                            isInMatchList
+                          />
+                          <ProbabilityBadge
+                            probability={
+                              typeof profile.subscriptionPoints === "number"
+                                ? scoreProbability(profile.subscriptionPoints)
+                                : null
+                            }
+                          />
+                        </>
+                      )}
+                    </div>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1.5">
                     {daysLeft !== null && (
